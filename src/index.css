@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-arabic: "Amiri", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-aqur-canvas: #F6F7F5;
+  --color-aqur-surface: #FFFFFF;
+  --color-aqur-subtle: #EDF1EE;
+  --color-aqur-border: #DFE4E0;
+  --color-aqur-ink: #17211C;
+  --color-aqur-muted: #526259;
+  --color-aqur-primary: #0F5132;
+  --color-aqur-primary-hover: #0B3E26;
+  --color-aqur-primary-soft: #E8F2EC;
+  --color-aqur-gold: #9A6314;
+  --color-aqur-gold-soft: #FAF2E1;
+  --color-aqur-danger: #B42318;
+  --color-aqur-danger-soft: #FEF3F2;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-aqur-ink);
+    background-color: var(--color-aqur-canvas);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-arabic {
+    font-family: var(--font-arabic);
+  }
+}
+
+/* Subtle Islamic geometric lattice motif used sparingly on dark emerald surfaces */
+.islamic-lattice-subtle {
+  background-image:
+    radial-gradient(circle at 25% 25%, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    radial-gradient(circle at 75% 75%, rgba(212, 175, 55, 0.07) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Idul Adha Animated Header Keyframes (compositor-only transform & opacity) */
+@keyframes aqur-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes aqur-moon-float {
+  0%, 100% { transform: translateY(0px) rotate(-2deg); }
+  50% { transform: translateY(-6px) rotate(2deg); }
+}
+
+@keyframes aqur-lantern-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes aqur-cloud-drift {
+  0% { transform: translateX(-8%); }
+  100% { transform: translateX(8%); }
+}
+
+@keyframes aqur-herd-walk {
+  0% { transform: translateX(-160px); opacity: 0; }
+  8% { opacity: 1; }
+  92% { opacity: 1; }
+  100% { transform: translateX(calc(100vw + 160px)); opacity: 0; }
+}
+
+@keyframes aqur-step-bob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes aqur-gold-rise {
+  0% { transform: translateY(18px) scale(0.7); opacity: 0; }
+  30% { opacity: 0.7; }
+  100% { transform: translateY(-56px) scale(1.1); opacity: 0; }
+}
+
+@keyframes aqur-glow-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.08); }
+}
+
+.anim-twinkle {
+  animation: aqur-twinkle 3.2s ease-in-out infinite;
+}
+
+.anim-moon-float {
+  animation: aqur-moon-float 6s ease-in-out infinite;
+}
+
+.anim-lantern-sway {
+  transform-origin: top center;
+  animation: aqur-lantern-sway 4.4s ease-in-out infinite;
+}
+
+.anim-lantern-sway-slow {
+  transform-origin: top center;
+  animation: aqur-lantern-sway 5.6s ease-in-out infinite reverse;
+}
+
+.anim-cloud-drift {
+  animation: aqur-cloud-drift 18s ease-in-out infinite alternate;
+}
+
+.anim-herd-sapi {
+  animation: aqur-herd-walk 26s linear infinite;
+}
+
+.anim-herd-kambing {
+  animation: aqur-herd-walk 22s linear infinite;
+  animation-delay: -10s;
+}
+
+.anim-herd-domba {
+  animation: aqur-herd-walk 30s linear infinite;
+  animation-delay: -19s;
+}
+
+.anim-step-bob {
+  animation: aqur-step-bob 0.85s ease-in-out infinite;
+}
+
+.anim-step-bob-fast {
+  animation: aqur-step-bob 0.65s ease-in-out infinite;
+}
+
+.anim-gold-rise {
+  animation: aqur-gold-rise 5.5s ease-in-out infinite;
+}
+
+.anim-glow-pulse {
+  animation: aqur-glow-pulse 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-twinkle,
+  .anim-moon-float,
+  .anim-lantern-sway,
+  .anim-lantern-sway-slow,
+  .anim-cloud-drift,
+  .anim-herd-sapi,
+  .anim-herd-kambing,
+  .anim-herd-domba,
+  .anim-step-bob,
+  .anim-step-bob-fast,
+  .anim-gold-rise,
+  .anim-glow-pulse {
+    animation: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+  .print-container {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+}

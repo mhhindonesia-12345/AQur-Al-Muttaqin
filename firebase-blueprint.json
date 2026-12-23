@@ -1,0 +1,353 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registered administrator account for AQur Mushalla Al-Muttaqin",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["ketua", "bendahara", "sekretaris"] },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "displayName", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Mushalla Al-Muttaqin Qurban savings configuration, payment channels, and automatic report schedule",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 160 },
+        "activeYear": { "type": "number" },
+        "hijriYear": { "type": "string", "maxLength": 20 },
+        "idulAdhaDate": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "dueDayOfMonth": { "type": "number" },
+        "defaultMonthlyTarget": { "type": "number" },
+        "targetTotalFund": { "type": "number" },
+        "reportFrequency": { "type": "string", "enum": ["mingguan", "bulanan", "dua_mingguan"] },
+        "reportSendDay": { "type": "number" },
+        "autoReportEnabled": { "type": "boolean" },
+        "treasurerName": { "type": "string", "maxLength": 100 },
+        "treasurerBank": { "type": "string", "maxLength": 60 },
+        "treasurerAccountNo": { "type": "string", "maxLength": 40 },
+        "secondaryBank": { "type": "string", "maxLength": 60 },
+        "secondaryAccountNo": { "type": "string", "maxLength": 40 },
+        "ewalletInfo": { "type": "string", "maxLength": 100 },
+        "qrisMerchantName": { "type": "string", "maxLength": 100 },
+        "qrisNmid": { "type": "string", "maxLength": 40 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "organizationName",
+        "location",
+        "activeYear",
+        "hijriYear",
+        "idulAdhaDate",
+        "dueDayOfMonth",
+        "defaultMonthlyTarget",
+        "targetTotalFund",
+        "reportFrequency",
+        "reportSendDay",
+        "autoReportEnabled",
+        "treasurerName",
+        "treasurerBank",
+        "treasurerAccountNo",
+        "secondaryBank",
+        "secondaryAccountNo",
+        "ewalletInfo",
+        "qrisMerchantName",
+        "qrisNmid",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Non-PII family member profile participating in Qurban savings",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "familyGroup": { "type": "string", "maxLength": 80 },
+        "relationLabel": { "type": "string", "maxLength": 60 },
+        "monthlyTarget": { "type": "number" },
+        "lastQurbanYear": { "type": "number" },
+        "hasQurbanLastYear": { "type": "boolean" },
+        "totalVerifiedSavings": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fullName",
+        "familyGroup",
+        "relationLabel",
+        "monthlyTarget",
+        "lastQurbanYear",
+        "hasQurbanLastYear",
+        "totalVerifiedSavings",
+        "isActive",
+        "linkedUid",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemberPrivateContact": {
+      "title": "MemberPrivateContact",
+      "description": "Isolated PII contact details for a family member (WhatsApp phone, email, private notes)",
+      "type": "object",
+      "properties": {
+        "phone": { "type": "string", "maxLength": 24, "pattern": "^[0-9+\\- ]*$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phone", "email", "notes", "linkedUid", "updatedByUid", "updatedAt"]
+    },
+    "Livestock": {
+      "title": "Livestock",
+      "description": "Qurban animal option and pricing catalog",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["sapi", "kambing", "domba"] },
+        "breed": { "type": "string", "maxLength": 80 },
+        "weightKg": { "type": "number" },
+        "price": { "type": "number" },
+        "slotCapacity": { "type": "number" },
+        "imageKey": { "type": "string", "enum": ["sapi_bali", "sapi_limosin", "kambing_etawa"] },
+        "provider": { "type": "string", "maxLength": 120 },
+        "year": { "type": "number" },
+        "isAvailable": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "type",
+        "breed",
+        "weightKg",
+        "price",
+        "slotCapacity",
+        "imageKey",
+        "provider",
+        "year",
+        "isAvailable",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShahibulAssignment": {
+      "title": "ShahibulAssignment",
+      "description": "Decision assigning a member as Shahibul Qurban for a specific animal in the active year",
+      "type": "object",
+      "properties": {
+        "year": { "type": "number" },
+        "animalId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "animalName": { "type": "string", "maxLength": 100 },
+        "animalType": { "type": "string", "enum": ["sapi", "kambing", "domba"] },
+        "sharePrice": { "type": "number" },
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "maxLength": 100 },
+        "slotNumber": { "type": "number" },
+        "priorYearQurban": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["direncanakan", "ditetapkan", "lunas"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "isPublished": { "type": "boolean" },
+        "decidedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "year",
+        "animalId",
+        "animalName",
+        "animalType",
+        "sharePrice",
+        "memberId",
+        "memberName",
+        "slotNumber",
+        "priorYearQurban",
+        "status",
+        "notes",
+        "isPublished",
+        "decidedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Deposit": {
+      "title": "Deposit",
+      "description": "Savings deposit entry submitted via digital payment or cash",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "periodMonth": { "type": "string", "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "depositDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "method": {
+          "type": "string",
+          "enum": ["qris", "transfer_bsi", "transfer_bri", "transfer_ntb", "ewallet", "tunai"]
+        },
+        "referenceNo": { "type": "string", "maxLength": 64 },
+        "note": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["menunggu", "terverifikasi", "ditolak"] },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberId",
+        "memberName",
+        "amount",
+        "periodMonth",
+        "depositDate",
+        "method",
+        "referenceNo",
+        "note",
+        "status",
+        "recordedByUid",
+        "verifiedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Transparent outgoing expense entry for livestock purchase or operations",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["hewan", "operasional", "pemotongan", "distribusi", "lainnya"] },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "recipient": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 240 },
+        "isPublished": { "type": "boolean" },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "category",
+        "amount",
+        "expenseDate",
+        "recipient",
+        "note",
+        "isPublished",
+        "recordedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReportLog": {
+      "title": "ReportLog",
+      "description": "Log of periodic financial reports and due reminders dispatched via WhatsApp",
+      "type": "object",
+      "properties": {
+        "reportType": { "type": "string", "enum": ["laporan_berkala", "pengingat_jatuh_tempo"] },
+        "periodLabel": { "type": "string", "maxLength": 80 },
+        "channel": { "type": "string", "enum": ["whatsapp_individu", "whatsapp_grup"] },
+        "recipientCount": { "type": "number" },
+        "totalBalanceSnapshot": { "type": "number" },
+        "summaryText": { "type": "string", "maxLength": 1200 },
+        "isPublished": { "type": "boolean" },
+        "sentByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reportType",
+        "periodLabel",
+        "channel",
+        "recipientCount",
+        "totalBalanceSnapshot",
+        "summaryText",
+        "isPublished",
+        "sentByUid",
+        "createdAt"
+      ]
+    },
+    "MemberUsage": {
+      "title": "MemberUsage",
+      "description": "Direct fund deduction or withdrawal recorded against a family member balance",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "usageDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "category": { "type": "string", "enum": ["qurban", "penarikan", "operasional", "koreksi"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "isPublished": { "type": "boolean" },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberId",
+        "memberName",
+        "amount",
+        "usageDate",
+        "category",
+        "note",
+        "isPublished",
+        "recordedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized pengurus/admin role documents"
+    },
+    "/settings/general": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global Mushalla Al-Muttaqin settings, bank accounts, QRIS, and auto report schedule"
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Non-PII family member records and Qurban history markers"
+    },
+    "/members/{memberId}/private/contact": {
+      "schema": { "$ref": "#/entities/MemberPrivateContact" },
+      "description": "Isolated PII contact subcollection (WhatsApp number and email)"
+    },
+    "/livestock/{animalId}": {
+      "schema": { "$ref": "#/entities/Livestock" },
+      "description": "Qurban animal options with pricing and slot capacity"
+    },
+    "/shahibul/{assignmentId}": {
+      "schema": { "$ref": "#/entities/ShahibulAssignment" },
+      "description": "Active year Shahibul Qurban selection and animal assignment records"
+    },
+    "/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/Deposit" },
+      "description": "Member deposit entries and verification states"
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Transparent outgoing expenses from the Qurban fund"
+    },
+    "/reportLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ReportLog" },
+      "description": "History of periodic financial reports and due date reminders sent via WhatsApp"
+    },
+    "/memberUsages/{usageId}": {
+      "schema": { "$ref": "#/entities/MemberUsage" },
+      "description": "Member-level fund usage and withdrawal records reducing available balance"
+    }
+  }
+}

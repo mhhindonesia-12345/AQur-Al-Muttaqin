@@ -1,0 +1,483 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Core Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mhhindonesia@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isPeriodStr(val) {
+      return val is string && val.size() == 7 && val.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'role', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'displayName', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.role in ['ketua', 'bendahara', 'sekretaris'] &&
+        isStr(data.displayName, 2, 100) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'organizationName', 'location', 'activeYear', 'hijriYear',
+          'idulAdhaDate', 'dueDayOfMonth', 'defaultMonthlyTarget', 'targetTotalFund',
+          'reportFrequency', 'reportSendDay', 'autoReportEnabled',
+          'treasurerName', 'treasurerBank', 'treasurerAccountNo',
+          'secondaryBank', 'secondaryAccountNo', 'ewalletInfo',
+          'qrisMerchantName', 'qrisNmid', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'organizationName', 'location', 'activeYear', 'hijriYear',
+          'idulAdhaDate', 'dueDayOfMonth', 'defaultMonthlyTarget', 'targetTotalFund',
+          'reportFrequency', 'reportSendDay', 'autoReportEnabled',
+          'treasurerName', 'treasurerBank', 'treasurerAccountNo',
+          'secondaryBank', 'secondaryAccountNo', 'ewalletInfo',
+          'qrisMerchantName', 'qrisNmid', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isStr(data.organizationName, 2, 120) &&
+        isStr(data.location, 2, 160) &&
+        data.activeYear is number && data.activeYear >= 2024 && data.activeYear <= 2050 &&
+        isStr(data.hijriYear, 2, 20) &&
+        isDateStr(data.idulAdhaDate) &&
+        data.dueDayOfMonth is number && data.dueDayOfMonth >= 1 && data.dueDayOfMonth <= 28 &&
+        data.defaultMonthlyTarget is number && data.defaultMonthlyTarget >= 0 && data.defaultMonthlyTarget <= 100000000 &&
+        data.targetTotalFund is number && data.targetTotalFund >= 0 && data.targetTotalFund <= 5000000000 &&
+        data.reportFrequency in ['mingguan', 'dua_mingguan', 'bulanan'] &&
+        data.reportSendDay is number && data.reportSendDay >= 1 && data.reportSendDay <= 28 &&
+        data.autoReportEnabled is bool &&
+        isStr(data.treasurerName, 2, 100) &&
+        isStr(data.treasurerBank, 2, 60) &&
+        isStr(data.treasurerAccountNo, 0, 40) &&
+        isStr(data.secondaryBank, 0, 60) &&
+        isStr(data.secondaryAccountNo, 0, 40) &&
+        isStr(data.ewalletInfo, 0, 100) &&
+        isStr(data.qrisMerchantName, 2, 100) &&
+        isStr(data.qrisNmid, 0, 40) &&
+        isStr(data.updatedByUid, 1, 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'fullName', 'familyGroup', 'relationLabel', 'monthlyTarget',
+          'lastQurbanYear', 'hasQurbanLastYear', 'totalVerifiedSavings',
+          'isActive', 'linkedUid', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'familyGroup', 'relationLabel', 'monthlyTarget',
+          'lastQurbanYear', 'hasQurbanLastYear', 'totalVerifiedSavings',
+          'isActive', 'linkedUid', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStr(data.fullName, 2, 100) &&
+        isStr(data.familyGroup, 0, 80) &&
+        isStr(data.relationLabel, 0, 60) &&
+        data.monthlyTarget is number && data.monthlyTarget >= 0 && data.monthlyTarget <= 50000000 &&
+        data.lastQurbanYear is number && data.lastQurbanYear >= 0 && data.lastQurbanYear <= 2050 &&
+        data.hasQurbanLastYear is bool &&
+        data.totalVerifiedSavings is number && data.totalVerifiedSavings >= 0 && data.totalVerifiedSavings <= 1000000000 &&
+        data.isActive is bool &&
+        isStr(data.linkedUid, 0, 128) &&
+        isStr(data.createdByUid, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMemberPrivateContact(data) {
+      return data.keys().hasAll(['phone', 'email', 'notes', 'linkedUid', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['phone', 'email', 'notes', 'linkedUid', 'updatedByUid', 'updatedAt']) &&
+        data.phone is string && data.phone.size() <= 24 && data.phone.matches('^[0-9+\\- ]*$') &&
+        isStr(data.email, 0, 120) &&
+        isStr(data.notes, 0, 300) &&
+        isStr(data.linkedUid, 0, 128) &&
+        isStr(data.updatedByUid, 1, 128) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLivestock(data) {
+      return data.keys().hasAll([
+          'name', 'type', 'breed', 'weightKg', 'price', 'slotCapacity',
+          'imageKey', 'provider', 'year', 'isAvailable', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'type', 'breed', 'weightKg', 'price', 'slotCapacity',
+          'imageKey', 'provider', 'year', 'isAvailable', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStr(data.name, 2, 100) &&
+        data.type in ['sapi', 'kambing', 'domba'] &&
+        isStr(data.breed, 0, 80) &&
+        data.weightKg is number && data.weightKg > 0 && data.weightKg <= 2000 &&
+        data.price is number && data.price >= 500000 && data.price <= 500000000 &&
+        data.slotCapacity is number && data.slotCapacity >= 1 && data.slotCapacity <= 7 &&
+        data.imageKey in ['sapi_bali', 'sapi_limosin', 'kambing_etawa'] &&
+        isStr(data.provider, 0, 120) &&
+        data.year is number && data.year >= 2024 && data.year <= 2050 &&
+        data.isAvailable is bool &&
+        isStr(data.createdByUid, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidShahibul(data) {
+      return data.keys().hasAll([
+          'year', 'animalId', 'animalName', 'animalType', 'sharePrice',
+          'memberId', 'memberName', 'slotNumber', 'priorYearQurban',
+          'status', 'notes', 'isPublished', 'decidedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'year', 'animalId', 'animalName', 'animalType', 'sharePrice',
+          'memberId', 'memberName', 'slotNumber', 'priorYearQurban',
+          'status', 'notes', 'isPublished', 'decidedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.year is number && data.year >= 2024 && data.year <= 2050 &&
+        isValidId(data.animalId) &&
+        isStr(data.animalName, 2, 100) &&
+        data.animalType in ['sapi', 'kambing', 'domba'] &&
+        data.sharePrice is number && data.sharePrice >= 100000 && data.sharePrice <= 500000000 &&
+        isValidId(data.memberId) &&
+        isStr(data.memberName, 2, 100) &&
+        data.slotNumber is number && data.slotNumber >= 1 && data.slotNumber <= 7 &&
+        data.priorYearQurban is bool &&
+        data.status in ['direncanakan', 'ditetapkan', 'lunas'] &&
+        isStr(data.notes, 0, 240) &&
+        data.isPublished is bool &&
+        isStr(data.decidedByUid, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDeposit(data) {
+      return data.keys().hasAll([
+          'memberId', 'memberName', 'amount', 'periodMonth', 'depositDate',
+          'method', 'referenceNo', 'note', 'status',
+          'recordedByUid', 'verifiedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'memberId', 'memberName', 'amount', 'periodMonth', 'depositDate',
+          'method', 'referenceNo', 'note', 'status',
+          'recordedByUid', 'verifiedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.memberId) &&
+        isStr(data.memberName, 2, 100) &&
+        data.amount is number && data.amount >= 1000 && data.amount <= 500000000 &&
+        isPeriodStr(data.periodMonth) &&
+        isDateStr(data.depositDate) &&
+        data.method in ['qris', 'transfer_bsi', 'transfer_bri', 'transfer_ntb', 'ewallet', 'tunai'] &&
+        isStr(data.referenceNo, 0, 64) &&
+        isStr(data.note, 0, 240) &&
+        data.status in ['menunggu', 'terverifikasi', 'ditolak'] &&
+        isStr(data.recordedByUid, 1, 128) &&
+        isStr(data.verifiedByUid, 0, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'amount', 'expenseDate', 'recipient',
+          'note', 'isPublished', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'category', 'amount', 'expenseDate', 'recipient',
+          'note', 'isPublished', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStr(data.title, 2, 120) &&
+        data.category in ['hewan', 'operasional', 'pemotongan', 'distribusi', 'lainnya'] &&
+        data.amount is number && data.amount >= 1000 && data.amount <= 500000000 &&
+        isDateStr(data.expenseDate) &&
+        isStr(data.recipient, 0, 100) &&
+        isStr(data.note, 0, 240) &&
+        data.isPublished is bool &&
+        isStr(data.recordedByUid, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReportLog(data) {
+      return data.keys().hasAll([
+          'reportType', 'periodLabel', 'channel', 'recipientCount',
+          'totalBalanceSnapshot', 'summaryText', 'isPublished', 'sentByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportType', 'periodLabel', 'channel', 'recipientCount',
+          'totalBalanceSnapshot', 'summaryText', 'isPublished', 'sentByUid', 'createdAt'
+        ]) &&
+        data.reportType in ['laporan_berkala', 'pengingat_jatuh_tempo'] &&
+        isStr(data.periodLabel, 2, 80) &&
+        data.channel in ['whatsapp_individu', 'whatsapp_grup'] &&
+        data.recipientCount is number && data.recipientCount >= 1 && data.recipientCount <= 500 &&
+        data.totalBalanceSnapshot is number && data.totalBalanceSnapshot >= -1000000000 && data.totalBalanceSnapshot <= 5000000000 &&
+        isStr(data.summaryText, 5, 1200) &&
+        data.isPublished is bool &&
+        isStr(data.sentByUid, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMemberUsage(data) {
+      return data.keys().hasAll([
+          'memberId', 'memberName', 'amount', 'usageDate',
+          'category', 'note', 'isPublished', 'recordedByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'memberId', 'memberName', 'amount', 'usageDate',
+          'category', 'note', 'isPublished', 'recordedByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.memberId) &&
+        isStr(data.memberName, 2, 100) &&
+        data.amount is number && data.amount >= 1000 && data.amount <= 500000000 &&
+        isDateStr(data.usageDate) &&
+        data.category in ['qurban', 'penarikan', 'operasional', 'koreksi'] &&
+        isStr(data.note, 0, 240) &&
+        data.isPublished is bool &&
+        isStr(data.recordedByUid, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------- Collection Rules ----------
+
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /settings/general {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create: if isAdmin() && isValidSettings(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidSettings(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'organizationName', 'location', 'activeYear', 'hijriYear',
+          'idulAdhaDate', 'dueDayOfMonth', 'defaultMonthlyTarget', 'targetTotalFund',
+          'reportFrequency', 'reportSendDay', 'autoReportEnabled',
+          'treasurerName', 'treasurerBank', 'treasurerAccountNo',
+          'secondaryBank', 'secondaryAccountNo', 'ewalletInfo',
+          'qrisMerchantName', 'qrisNmid', 'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /members/{memberId} {
+      allow get: if isVerifiedUser() && isValidId(memberId);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isActive == true);
+      allow create: if isAdmin() && isValidId(memberId) && isValidMember(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(memberId) && isValidMember(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'familyGroup', 'relationLabel', 'monthlyTarget',
+            'lastQurbanYear', 'hasQurbanLastYear', 'totalVerifiedSavings',
+            'isActive', 'linkedUid', 'updatedAt'
+          ])
+        );
+      allow delete: if isAdmin() && isValidId(memberId);
+
+      // Isolated PII subcollection (WhatsApp phone, email, notes)
+      match /private/contact {
+        allow get: if isVerifiedUser() && isValidId(memberId) && (
+          isAdmin() || resource.data.linkedUid == request.auth.uid
+        );
+        allow list: if false;
+        allow create: if isAdmin() && isValidId(memberId) && isValidMemberPrivateContact(incoming()) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (
+            exists(/databases/$(database)/documents/members/$(memberId)) ||
+            existsAfter(/databases/$(database)/documents/members/$(memberId))
+          );
+        allow update: if isVerifiedUser() && isValidId(memberId) && isValidMemberPrivateContact(incoming()) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'email', 'notes', 'linkedUid', 'updatedByUid', 'updatedAt'])) ||
+            (existing().linkedUid == request.auth.uid &&
+              incoming().linkedUid == existing().linkedUid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'email', 'updatedByUid', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(memberId);
+      }
+    }
+
+    match /livestock/{animalId} {
+      allow get: if isVerifiedUser() && isValidId(animalId);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isAvailable == true);
+      allow create: if isAdmin() && isValidId(animalId) && isValidLivestock(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(animalId) && isValidLivestock(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'type', 'breed', 'weightKg', 'price', 'slotCapacity',
+          'imageKey', 'provider', 'year', 'isAvailable', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(animalId);
+    }
+
+    match /shahibul/{assignmentId} {
+      allow get: if isVerifiedUser() && isValidId(assignmentId);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isAdmin() && isValidId(assignmentId) && isValidShahibul(incoming()) &&
+        incoming().decidedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/members/$(incoming().memberId)) &&
+        exists(/databases/$(database)/documents/livestock/$(incoming().animalId));
+      allow update: if isAdmin() && isValidId(assignmentId) && isValidShahibul(incoming()) &&
+        incoming().decidedByUid == existing().decidedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'year', 'animalId', 'animalName', 'animalType', 'sharePrice',
+          'memberId', 'memberName', 'slotNumber', 'priorYearQurban',
+          'status', 'notes', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    match /deposits/{depositId} {
+      allow get: if isVerifiedUser() && isValidId(depositId) && (
+        isAdmin() ||
+        resource.data.status == 'terverifikasi' ||
+        resource.data.recordedByUid == request.auth.uid
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && (
+        resource.data.status == 'terverifikasi' ||
+        resource.data.recordedByUid == request.auth.uid
+      ));
+      allow create: if isVerifiedUser() && isValidId(depositId) && isValidDeposit(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/members/$(incoming().memberId)) &&
+        (
+          (isAdmin() && incoming().status in ['menunggu', 'terverifikasi']) ||
+          (incoming().status == 'menunggu' && incoming().verifiedByUid == '')
+        );
+      allow update: if isVerifiedUser() && isValidId(depositId) && isValidDeposit(incoming()) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'memberId', 'memberName', 'amount', 'periodMonth', 'depositDate',
+            'method', 'referenceNo', 'note', 'status', 'verifiedByUid', 'updatedAt'
+          ])) ||
+          (existing().status == 'menunggu' &&
+            existing().recordedByUid == request.auth.uid &&
+            incoming().status == 'menunggu' &&
+            incoming().verifiedByUid == existing().verifiedByUid &&
+            incoming().memberId == existing().memberId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'referenceNo', 'note', 'method', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(depositId);
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isVerifiedUser() && isValidId(expenseId);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isAdmin() && isValidId(expenseId) && isValidExpense(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(expenseId) && isValidExpense(incoming()) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'amount', 'expenseDate', 'recipient',
+          'note', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(expenseId);
+    }
+
+    match /reportLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isAdmin() && isValidId(logId) && isValidReportLog(incoming()) &&
+        incoming().sentByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    match /memberUsages/{usageId} {
+      allow get: if isVerifiedUser() && isValidId(usageId);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow create: if isAdmin() && isValidId(usageId) && isValidMemberUsage(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/members/$(incoming().memberId));
+      allow update: if isAdmin() && isValidId(usageId) && isValidMemberUsage(incoming()) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'memberName', 'amount', 'usageDate', 'category', 'note', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(usageId);
+    }
+  }
+}

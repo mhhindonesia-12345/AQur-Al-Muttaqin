@@ -1,0 +1,6 @@
+{
+  "name": "AQur - Tabungan Qurban Mushalla Al-Muttaqin",
+  "description": "Aplikasi tabungan Qurban transparan bagi keluarga besar Mushalla Al-Muttaqin Beak Daya Wanasaba dengan pencatatan setoran, integrasi pembayaran digital, notifikasi WhatsApp, penetapan shahibul qurban, dan grafik perkembangan dana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
