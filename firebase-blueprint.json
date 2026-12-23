@@ -2,13 +2,17 @@
   "entities": {
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Registered administrator account for AQur Mushalla Al-Muttaqin",
+      "description": "Registered administrator, pengurus, or pengawas role record for AQur Mushalla Al-Muttaqin (no plaintext passwords stored)",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "role": { "type": "string", "enum": ["ketua", "bendahara", "sekretaris"] },
+        "role": { "type": "string", "enum": ["superadmin", "pengurus", "pengawas", "ketua", "bendahara", "sekretaris"] },
         "displayName": { "type": "string", "maxLength": 100 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "username": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 120 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "role", "displayName", "createdAt"]
     },
@@ -306,6 +310,39 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PublicSummary": {
+      "title": "PublicSummary",
+      "description": "Public non-PII summary displayed on the AQur landing page showing total collected funds and upcoming period shahibul qurban names",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 160 },
+        "chairmanName": { "type": "string", "maxLength": 100 },
+        "activeYear": { "type": "number" },
+        "hijriYear": { "type": "string", "maxLength": 20 },
+        "totalCollected": { "type": "number" },
+        "targetTotalFund": { "type": "number" },
+        "netBalance": { "type": "number" },
+        "shahibulCount": { "type": "number" },
+        "shahibulEntries": { "type": "string", "maxLength": 3000 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "organizationName",
+        "location",
+        "chairmanName",
+        "activeYear",
+        "hijriYear",
+        "totalCollected",
+        "targetTotalFund",
+        "netBalance",
+        "shahibulCount",
+        "shahibulEntries",
+        "updatedByUid",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -348,6 +385,10 @@
     "/memberUsages/{usageId}": {
       "schema": { "$ref": "#/entities/MemberUsage" },
       "description": "Member-level fund usage and withdrawal records reducing available balance"
+    },
+    "/publicSummary/current": {
+      "schema": { "$ref": "#/entities/PublicSummary" },
+      "description": "Single read-only public summary document for the AQur landing page"
     }
   }
 }

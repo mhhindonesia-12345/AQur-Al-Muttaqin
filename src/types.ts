@@ -169,9 +169,60 @@ export interface MemberUsageRecord {
   updatedAt?: Timestamp | null;
 }
 
+export interface PublicShahibulItem {
+  name: string;
+  animalName: string;
+  status: ShahibulStatus;
+}
+
+export interface PublicSummaryRecord {
+  organizationName: string;
+  location: string;
+  chairmanName: string;
+  activeYear: number;
+  hijriYear: string;
+  totalCollected: number;
+  targetTotalFund: number;
+  netBalance: number;
+  shahibulCount: number;
+  shahibulEntries: string;
+  updatedByUid: string;
+  updatedAt?: Timestamp | null;
+}
+
+export type UserRole =
+  | 'superadmin'
+  | 'pengurus'
+  | 'pengawas'
+  | 'ketua'
+  | 'bendahara'
+  | 'sekretaris';
+
+export const USER_ROLE_LABELS: Record<UserRole, string> = {
+  superadmin: 'Superadmin',
+  pengurus: 'Pengurus',
+  pengawas: 'Pengawas',
+  ketua: 'Ketua',
+  bendahara: 'Bendahara',
+  sekretaris: 'Sekretaris',
+};
+
+export interface AdminUserRecord {
+  id: string;
+  uid: string;
+  displayName: string;
+  username?: string;
+  email?: string;
+  role: UserRole;
+  isActive?: boolean;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
 export type AppTab = 'ringkasan' | 'anggota' | 'setoran' | 'shahibul' | 'laporan' | 'pengaturan';
 
 export const ADMIN_EMAIL = 'mhhindonesia@gmail.com';
+export const SUPERADMIN_NAME = 'M. Helmi Hariadi';
 
 export const LIVESTOCK_IMAGES: Record<LivestockImageKey, string> = {
   sapi_bali: '/src/assets/images/qurban_sapi_bali_1798020010490.jpg',
@@ -181,9 +232,45 @@ export const LIVESTOCK_IMAGES: Record<LivestockImageKey, string> = {
 
 export const HERO_BANNER_IMAGE = '/src/assets/images/qurban_sapi_bali_1798020010490.jpg';
 
+export const CHAIRMAN_NAME = 'H. Bukran';
+
+export const INITIAL_ADMIN_ROSTER: Array<{
+  uid: string;
+  displayName: string;
+  username: string;
+  email: string;
+  role: UserRole;
+  isActive: boolean;
+}> = [
+  {
+    uid: 'usr-helmi-hariadi',
+    displayName: 'M. Helmi Hariadi',
+    username: 'superadmin',
+    email: ADMIN_EMAIL,
+    role: 'superadmin',
+    isActive: true,
+  },
+  {
+    uid: 'usr-h-bukran',
+    displayName: 'H. Bukran',
+    username: 'hbukran',
+    email: '',
+    role: 'pengawas',
+    isActive: true,
+  },
+  {
+    uid: 'usr-taufiqurrahman',
+    displayName: 'Taufiqurrahman R',
+    username: 'taufiq',
+    email: '',
+    role: 'pengawas',
+    isActive: true,
+  },
+];
+
 export const DEFAULT_SETTINGS: Omit<AppSettings, 'updatedByUid' | 'updatedAt'> = {
   organizationName: 'Mushalla Al-Muttaqin',
-  location: 'Beak Daya, Wanasaba, Lombok Timur, NTB',
+  location: 'RT 04 Beak Daya, Wanasaba, Lombok Timur, NTB',
   activeYear: 2027,
   hijriYear: '1448 H',
   idulAdhaDate: '2027-05-16',
@@ -193,7 +280,7 @@ export const DEFAULT_SETTINGS: Omit<AppSettings, 'updatedByUid' | 'updatedAt'> =
   reportFrequency: 'bulanan',
   reportSendDay: 15,
   autoReportEnabled: true,
-  treasurerName: 'H. Ahmad Fauzi (Bendahara AQur)',
+  treasurerName: 'H. Bukran (Ketua Pengurus)',
   treasurerBank: 'Bank Syariah Indonesia (BSI)',
   treasurerAccountNo: '7189 4420 1185',
   secondaryBank: 'Bank NTB Syariah',

@@ -28,7 +28,24 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedUser() && (
         request.auth.token.email == 'mhhindonesia@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['superadmin', 'pengurus', 'ketua', 'bendahara', 'sekretaris'] &&
+          (!('isActive' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data) ||
+           get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true)
+        )
+      );
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mhhindonesia@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'superadmin' &&
+          (!('isActive' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data) ||
+           get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true)
+        )
       );
     }
 
@@ -51,10 +68,14 @@ service cloud.firestore {
     // ---------- Entity Validation Blueprints ----------
     function isValidAdminUser(data) {
       return data.keys().hasAll(['uid', 'role', 'displayName', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'role', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'displayName', 'username', 'email', 'isActive', 'createdAt', 'updatedAt']) &&
         isValidId(data.uid) &&
-        data.role in ['ketua', 'bendahara', 'sekretaris'] &&
+        data.role in ['superadmin', 'pengurus', 'pengawas', 'ketua', 'bendahara', 'sekretaris'] &&
         isStr(data.displayName, 2, 100) &&
+        (!('username' in data) || isStr(data.username, 0, 32)) &&
+        (!('email' in data) || isStr(data.email, 0, 120)) &&
+        (!('isActive' in data) || data.isActive is bool) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
         data.createdAt is timestamp;
     }
 
@@ -276,17 +297,44 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPublicSummary(data) {
+      return data.keys().hasAll([
+          'organizationName', 'location', 'chairmanName',
+          'activeYear', 'hijriYear', 'totalCollected', 'targetTotalFund',
+          'netBalance', 'shahibulCount', 'shahibulEntries',
+          'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'organizationName', 'location', 'chairmanName',
+          'activeYear', 'hijriYear', 'totalCollected', 'targetTotalFund',
+          'netBalance', 'shahibulCount', 'shahibulEntries',
+          'updatedByUid', 'updatedAt'
+        ]) &&
+        isStr(data.organizationName, 2, 120) &&
+        isStr(data.location, 2, 160) &&
+        isStr(data.chairmanName, 2, 100) &&
+        data.activeYear is number && data.activeYear >= 2024 && data.activeYear <= 2050 &&
+        isStr(data.hijriYear, 2, 20) &&
+        data.totalCollected is number && data.totalCollected >= 0 && data.totalCollected <= 5000000000 &&
+        data.targetTotalFund is number && data.targetTotalFund >= 0 && data.targetTotalFund <= 5000000000 &&
+        data.netBalance is number && data.netBalance >= -1000000000 && data.netBalance <= 5000000000 &&
+        data.shahibulCount is number && data.shahibulCount >= 0 && data.shahibulCount <= 200 &&
+        isStr(data.shahibulEntries, 0, 3000) &&
+        isStr(data.updatedByUid, 1, 128) &&
+        data.updatedAt is timestamp;
+    }
+
     // ---------- Collection Rules ----------
 
     match /admins/{uid} {
-      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
-      allow update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) &&
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin() || isSuperAdmin());
+      allow list: if isAdmin() || isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(uid) && isValidAdminUser(incoming()) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
-      allow delete: if isAdmin() && isValidId(uid);
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'username', 'email', 'isActive', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(uid) && uid != request.auth.uid;
     }
 
     match /settings/general {
@@ -356,8 +404,8 @@ service cloud.firestore {
     }
 
     match /livestock/{animalId} {
-      allow get: if isVerifiedUser() && isValidId(animalId);
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isAvailable == true);
+      allow get: if isValidId(animalId) && (isAdmin() || resource.data.isAvailable == true);
+      allow list: if isAdmin() || resource.data.isAvailable == true;
       allow create: if isAdmin() && isValidId(animalId) && isValidLivestock(incoming()) &&
         incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
@@ -374,8 +422,8 @@ service cloud.firestore {
     }
 
     match /shahibul/{assignmentId} {
-      allow get: if isVerifiedUser() && isValidId(assignmentId);
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.isPublished == true);
+      allow get: if isValidId(assignmentId) && (isAdmin() || resource.data.isPublished == true);
+      allow list: if isAdmin() || resource.data.isPublished == true;
       allow create: if isAdmin() && isValidId(assignmentId) && isValidShahibul(incoming()) &&
         incoming().decidedByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
@@ -395,15 +443,14 @@ service cloud.firestore {
     }
 
     match /deposits/{depositId} {
-      allow get: if isVerifiedUser() && isValidId(depositId) && (
+      allow get: if isValidId(depositId) && (
         isAdmin() ||
         resource.data.status == 'terverifikasi' ||
-        resource.data.recordedByUid == request.auth.uid
+        (isVerifiedUser() && resource.data.recordedByUid == request.auth.uid)
       );
-      allow list: if isAdmin() || (isVerifiedUser() && (
+      allow list: if isAdmin() ||
         resource.data.status == 'terverifikasi' ||
-        resource.data.recordedByUid == request.auth.uid
-      ));
+        (isVerifiedUser() && resource.data.recordedByUid == request.auth.uid);
       allow create: if isVerifiedUser() && isValidId(depositId) && isValidDeposit(incoming()) &&
         incoming().recordedByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
@@ -478,6 +525,25 @@ service cloud.firestore {
           'memberName', 'amount', 'usageDate', 'category', 'note', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(usageId);
+    }
+
+    // Single public non-PII summary document for landing page transparency
+    match /publicSummary/current {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin() && isValidPublicSummary(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidPublicSummary(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'organizationName', 'location', 'chairmanName',
+          'activeYear', 'hijriYear', 'totalCollected', 'targetTotalFund',
+          'netBalance', 'shahibulCount', 'shahibulEntries',
+          'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
   }
 }

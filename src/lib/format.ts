@@ -26,6 +26,48 @@ export function formatCompactRupiah(amount: number): string {
   return formatRupiah(amount);
 }
 
+const ONES = [
+  '',
+  'satu',
+  'dua',
+  'tiga',
+  'empat',
+  'lima',
+  'enam',
+  'tujuh',
+  'delapan',
+  'sembilan',
+  'sepuluh',
+  'sebelas',
+];
+
+function wordsID(n: number): string {
+  const x = Math.floor(Math.abs(n));
+  if (x < 12) return ONES[x];
+  if (x < 20) return `${wordsID(x - 10)} belas`;
+  if (x < 100) return `${wordsID(Math.floor(x / 10))} puluh${x % 10 ? ` ${wordsID(x % 10)}` : ''}`;
+  if (x < 200) return `seratus${x - 100 ? ` ${wordsID(x - 100)}` : ''}`;
+  if (x < 1000) return `${wordsID(Math.floor(x / 100))} ratus${x % 100 ? ` ${wordsID(x % 100)}` : ''}`;
+  if (x < 2000) return `seribu${x - 1000 ? ` ${wordsID(x - 1000)}` : ''}`;
+  if (x < 1_000_000) return `${wordsID(Math.floor(x / 1000))} ribu${x % 1000 ? ` ${wordsID(x % 1000)}` : ''}`;
+  if (x < 1_000_000_000) {
+    return `${wordsID(Math.floor(x / 1_000_000))} juta${x % 1_000_000 ? ` ${wordsID(x % 1_000_000)}` : ''}`;
+  }
+  if (x < 1_000_000_000_000) {
+    return `${wordsID(Math.floor(x / 1_000_000_000))} miliar${x % 1_000_000_000 ? ` ${wordsID(x % 1_000_000_000)}` : ''}`;
+  }
+  return String(x);
+}
+
+export function terbilangRupiah(amount: number): string {
+  const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
+  if (rounded === 0) return 'Nol rupiah';
+  const prefix = rounded < 0 ? 'Minus ' : '';
+  const body = wordsID(rounded).trim();
+  const sentence = `${prefix}${body} rupiah`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
+
 const MONTH_NAMES = [
   'Januari',
   'Februari',

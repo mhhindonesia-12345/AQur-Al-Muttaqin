@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Award,
+  Printer,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -46,6 +47,8 @@ interface Props {
   onAdjustBalance: (member: MemberRecord, availableBalance: number) => void;
   onAssignShahibul: (memberId: string) => void;
   onDeleteUsage: (usage: MemberUsageRecord) => void;
+  onOpenShahibulReceipt: (record: ShahibulRecord) => void;
+  onOpenUsageReceipt: (usage: MemberUsageRecord) => void;
 }
 
 type MemberFilter = 'semua' | 'prioritas' | 'sudah_qurban' | 'belum_setor';
@@ -72,6 +75,8 @@ export function MembersView({
   onAdjustBalance,
   onAssignShahibul,
   onDeleteUsage,
+  onOpenShahibulReceipt,
+  onOpenUsageReceipt,
 }: Props) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<MemberFilter>('semua');
@@ -469,9 +474,19 @@ export function MembersView({
                                       {s.notes ? ` · ${s.notes}` : ''}
                                     </p>
                                   </div>
-                                  <span className="font-mono font-semibold text-[#B42318] tabular-nums whitespace-nowrap">
-                                    -{formatRupiah(s.sharePrice)}
-                                  </span>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="font-mono font-semibold text-[#B42318] tabular-nums whitespace-nowrap">
+                                      -{formatRupiah(s.sharePrice)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenShahibulReceipt(s)}
+                                      title="Cetak Kwitansi Pembayaran Qurban"
+                                      className="p-1 text-[#0F5132] hover:bg-[#E8F2EC] rounded cursor-pointer"
+                                    >
+                                      <Printer className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 </div>
                               ))}
                               {bal.manualUsages.map((u) => (
@@ -489,6 +504,14 @@ export function MembersView({
                                     <span className="font-mono font-semibold text-[#B42318] tabular-nums whitespace-nowrap">
                                       -{formatRupiah(u.amount)}
                                     </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenUsageReceipt(u)}
+                                      title="Cetak Kwitansi Penggunaan Dana"
+                                      className="p-1 text-[#0F5132] hover:bg-[#E8F2EC] rounded cursor-pointer"
+                                    >
+                                      <Printer className="w-3.5 h-3.5" />
+                                    </button>
                                     {isAdmin ? (
                                       <button
                                         type="button"

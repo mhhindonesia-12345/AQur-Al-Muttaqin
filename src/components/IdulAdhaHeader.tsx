@@ -12,6 +12,8 @@ interface Props {
   progressPct: number;
   daysLeft: number;
   onOpenDeposit: () => void;
+  ctaLabel?: string;
+  hideCtaIcon?: boolean;
 }
 
 export function IdulAdhaHeader({
@@ -23,6 +25,8 @@ export function IdulAdhaHeader({
   progressPct,
   daysLeft,
   onOpenDeposit,
+  ctaLabel = 'Catat Setoran',
+  hideCtaIcon = false,
 }: Props) {
   const isArchive2026 = selectedYear === 2026;
 
@@ -304,8 +308,8 @@ export function IdulAdhaHeader({
               onClick={onOpenDeposit}
               className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#0B3D26] bg-[#F6DF9C] hover:bg-[#FCE8AE] rounded-lg transition-colors whitespace-nowrap cursor-pointer shadow-sm"
             >
-              <Plus className="w-4 h-4" />
-              Catat Setoran
+              {!hideCtaIcon ? <Plus className="w-4 h-4" /> : null}
+              {ctaLabel}
             </button>
           </div>
         </div>

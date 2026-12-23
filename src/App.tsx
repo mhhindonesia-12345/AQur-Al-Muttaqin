@@ -12,9 +12,16 @@ import {
   Loader2,
   CheckCircle2,
   RefreshCw,
+  MailCheck,
 } from 'lucide-react';
-import { auth, testConnection } from './lib/firebase';
 import {
+  auth,
+  refreshCurrentUserToken,
+  sendCurrentUserVerificationEmail,
+  testConnection,
+} from './lib/firebase';
+import {
+  fetchCurrentAdminRole,
   fetchDeposits,
   fetchExpenses,
   fetchLivestock,
@@ -30,14 +37,17 @@ import {
   removeMemberUsage,
   removeShahibul,
   renameShahibulMember,
+  saveSettings,
   seed2026ArchiveData,
   seedInitialMushallaData,
+  syncPublicSummary,
   updateDepositStatus,
   updateGroupIuran,
   updateShahibulSharePrice,
   updateShahibulStatus,
 } from './lib/dataService';
 import { computeAllMemberBalances } from './lib/balances';
+import { getQurbanSeasonYear } from './lib/format';
 import {
   ADMIN_EMAIL,
   DEFAULT_SETTINGS,
@@ -54,6 +64,7 @@ import {
   type ReportLogRecord,
   type ShahibulRecord,
   type ShahibulStatus,
+  type UserRole,
 } from './types';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
@@ -62,6 +73,7 @@ import { MemberModal } from './components/MemberModal';
 import { LivestockModal } from './components/LivestockModal';
 import { ShahibulModal } from './components/ShahibulModal';
 import { BalanceAdjustModal } from './components/BalanceAdjustModal';
+import { ReceiptModal, type ReceiptPayload } from './components/ReceiptModal';
 import { DashboardView } from './views/DashboardView';
 import { MembersView } from './views/MembersView';
 import { DepositsView } from './views/DepositsView';
@@ -115,19 +127,36 @@ function AQurApp() {
 
   const [adjustModalOpen, setAdjustModalOpen] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState<{ member: MemberRecord; availableBalance: number } | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptPayload | null>(null);
 
   // Confirm delete dialog
   const [confirmState, setConfirmState] = useState<{ title: string; message: string; action: () => Promise<void> } | null>(null);
 
-  // Toast
+  // Toast & email verification state
+  const [verifiedTick, setVerifiedTick] = useState(0);
+  const [sendingVerify, setSendingVerify] = useState(false);
+  const [checkingVerify, setCheckingVerify] = useState(false);
+  const [verifyMessage, setVerifyMessage] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 3500);
   }, []);
 
-  const isAdmin = Boolean(
+  const [currentRole, setCurrentRole] = useState<UserRole | null>(null);
+
+  const isPrimarySuperAdmin = Boolean(
     user && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
+  );
+  const isSuperAdmin = Boolean(
+    isPrimarySuperAdmin || (user && user.emailVerified && currentRole === 'superadmin'),
+  );
+  const isAdmin = Boolean(
+    isSuperAdmin ||
+      (user &&
+        user.emailVerified &&
+        currentRole &&
+        ['pengurus', 'ketua', 'bendahara', 'sekretaris'].includes(currentRole)),
   );
 
   const memberBalances = useMemo(
@@ -139,13 +168,20 @@ function AQurApp() {
     void testConnection();
     const unsub = onAuthStateChanged(auth, (current) => {
       setUser(current);
+      if (current && current.emailVerified) {
+        void fetchCurrentAdminRole(current.uid).then((rec) => {
+          setCurrentRole(rec && rec.isActive !== false ? rec.role : null);
+        });
+      } else {
+        setCurrentRole(null);
+      }
       setAuthReady(true);
     });
     return unsub;
   }, []);
 
   const loadAll = useCallback(async () => {
-    if (!user) return;
+    if (!user || !user.emailVerified) return;
     setLoadingData(true);
     try {
       const [s, m, h, sh, dep, exp, logs, usages] = await Promise.all([
@@ -158,12 +194,31 @@ function AQurApp() {
         fetchReportLogs(isAdmin),
         fetchMemberUsages(isAdmin),
       ]);
+      let activeSettings: AppSettings;
       if (s) {
-        setSettings(s);
+        const needsDefaultLocation = s.location === 'Beak Daya, Wanasaba, Lombok Timur, NTB';
+        const needsDefaultManager = s.treasurerName === 'H. Ahmad Fauzi (Bendahara AQur)';
+        if (isAdmin && (needsDefaultLocation || needsDefaultManager)) {
+          const upgraded = {
+            ...s,
+            location: needsDefaultLocation ? DEFAULT_SETTINGS.location : s.location,
+            treasurerName: needsDefaultManager ? DEFAULT_SETTINGS.treasurerName : s.treasurerName,
+          };
+          activeSettings = upgraded;
+          void saveSettings(upgraded, user.uid, true);
+        } else {
+          activeSettings = s;
+        }
+        setSettings(activeSettings);
         setSettingsExist(true);
       } else {
-        setSettings({ ...DEFAULT_SETTINGS, updatedByUid: '' });
-        setSettingsExist(false);
+        activeSettings = { ...DEFAULT_SETTINGS, updatedByUid: '' };
+        setSettings(activeSettings);
+        if (isAdmin) {
+          void saveSettings(DEFAULT_SETTINGS, user.uid, false).then(() => setSettingsExist(true));
+        } else {
+          setSettingsExist(false);
+        }
       }
       setMembers(m);
       setLivestock(h);
@@ -172,6 +227,26 @@ function AQurApp() {
       setExpenses(exp);
       setReportLogs(logs);
       setMemberUsages(usages);
+
+      if (isAdmin) {
+        const targetYear = activeSettings.activeYear || 2027;
+        const seasonCollected = dep
+          .filter((d) => d.status === 'terverifikasi' && getQurbanSeasonYear(d.periodMonth) === targetYear)
+          .reduce((acc, d) => acc + d.amount, 0);
+        const seasonExpenses = exp
+          .filter((e) => getQurbanSeasonYear(e.expenseDate) === targetYear)
+          .reduce((acc, e) => acc + e.amount, 0);
+        const upcomingShahibul = sh.filter((item) => item.year === targetYear);
+        void syncPublicSummary(
+          {
+            settings: activeSettings,
+            totalCollected: seasonCollected,
+            netBalance: seasonCollected - seasonExpenses,
+            upcomingShahibul,
+          },
+          user.uid,
+        );
+      }
 
       if (isAdmin && m.length > 0) {
         const entries = await Promise.all(
@@ -194,10 +269,10 @@ function AQurApp() {
   }, [user, isAdmin, showToast]);
 
   useEffect(() => {
-    if (authReady && user) {
+    if (authReady && user && user.emailVerified) {
       void loadAll();
     }
-  }, [authReady, user, loadAll]);
+  }, [authReady, user, verifiedTick, loadAll]);
 
   const handleSeedData = async () => {
     if (!user || !isAdmin) return;
@@ -313,10 +388,123 @@ function AQurApp() {
     return <AuthGate />;
   }
 
+  if (!user.emailVerified) {
+    const handleSendVerify = async () => {
+      setSendingVerify(true);
+      setVerifyMessage('');
+      try {
+        await sendCurrentUserVerificationEmail();
+        setVerifyMessage(
+          `Tautan verifikasi sudah dikirim ke ${user.email}. Buka email tersebut, klik tautannya, lalu tekan tombol "Saya Sudah Verifikasi".`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('too-many-requests')) {
+          setVerifyMessage(
+            'Tautan verifikasi baru saja dikirim. Periksa kotak masuk atau folder Spam Anda.',
+          );
+        } else {
+          setVerifyMessage('Gagal mengirim email verifikasi. Coba beberapa saat lagi.');
+        }
+      } finally {
+        setSendingVerify(false);
+      }
+    };
+
+    const handleCheckVerified = async () => {
+      setCheckingVerify(true);
+      setVerifyMessage('');
+      try {
+        const verified = await refreshCurrentUserToken();
+        if (verified && auth.currentUser) {
+          const rec = await fetchCurrentAdminRole(auth.currentUser.uid);
+          setCurrentRole(rec && rec.isActive !== false ? rec.role : null);
+          setVerifiedTick((prev) => prev + 1);
+          showToast('Email berhasil diverifikasi. Selamat datang di AQur!');
+        } else {
+          setVerifyMessage(
+            'Status email masih belum terverifikasi. Pastikan Anda sudah mengklik tautan di dalam email, lalu tekan tombol ini lagi.',
+          );
+        }
+      } catch {
+        setVerifyMessage('Gagal memeriksa status verifikasi. Silakan coba lagi.');
+      } finally {
+        setCheckingVerify(false);
+      }
+    };
+
+    return (
+      <div className="min-h-screen bg-[#F6F7F5] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white border border-[#DFE4E0] rounded-2xl p-8 space-y-5">
+          <div className="w-12 h-12 rounded-xl bg-[#E8F2EC] text-[#0F5132] flex items-center justify-center">
+            <MailCheck className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-[#0F5132]">Satu Langkah Lagi</p>
+            <h1 className="mt-1 text-xl font-bold text-[#17211C] tracking-tight">
+              Verifikasi Email Akun Anda
+            </h1>
+            <p className="mt-2 text-sm text-[#526259] leading-relaxed">
+              Setelah menghubungkan kata sandi ke akun{' '}
+              <strong className="text-[#17211C]">{user.email}</strong>, Firebase meminta verifikasi
+              email satu kali sebelum membuka akses penuh database qurban.
+            </p>
+          </div>
+
+          {verifyMessage ? (
+            <p className="text-xs text-[#0F5132] bg-[#E8F2EC] border border-[#B8DEC6] rounded-lg px-3.5 py-2.5 leading-relaxed">
+              {verifyMessage}
+            </p>
+          ) : null}
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={sendingVerify}
+              onClick={() => void handleSendVerify()}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#0F5132] hover:bg-[#0B3E26] disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+            >
+              {sendingVerify ? <Loader2 className="w-4 h-4 animate-spin" /> : <MailCheck className="w-4 h-4" />}
+              Kirim Email Verifikasi
+            </button>
+            <button
+              type="button"
+              disabled={checkingVerify}
+              onClick={() => void handleCheckVerified()}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0F5132] bg-[#E8F2EC] hover:bg-[#DCEBE1] disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+            >
+              {checkingVerify ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              Saya Sudah Verifikasi
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOut(auth)}
+              className="w-full py-2 text-xs font-medium text-[#526259] hover:text-[#B42318] transition-colors cursor-pointer"
+            >
+              Keluar & Kembali ke Halaman Awal
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const activeNav = NAV_ITEMS.find((n) => n.id === activeTab);
 
+  const receiptMemberId = activeReceipt
+    ? activeReceipt.kind === 'setoran'
+      ? activeReceipt.deposit.memberId
+      : activeReceipt.kind === 'pembayaran_shahibul'
+        ? activeReceipt.shahibul.memberId
+        : activeReceipt.usage.memberId
+    : null;
+  const receiptMember = receiptMemberId ? members.find((m) => m.id === receiptMemberId) ?? null : null;
+  const receiptBalance = receiptMemberId ? memberBalances.get(receiptMemberId) ?? null : null;
+  const receiptPhone = receiptMemberId ? contacts[receiptMemberId]?.phone : undefined;
+
   return (
-    <div className="min-h-screen bg-[#F6F7F5] flex">
+    <>
+    <div className="min-h-screen bg-[#F6F7F5] flex app-shell-root">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-[#DFE4E0] z-30 no-print">
         <div className="px-6 py-5 border-b border-[#DFE4E0]">
@@ -353,7 +541,13 @@ function AQurApp() {
           <div className="mb-3 px-2">
             <p className="text-xs font-semibold text-[#17211C] truncate">{user.displayName || 'Anggota AQur'}</p>
             <p className="text-[11px] text-[#526259] truncate">
-              {isAdmin ? 'Pengurus / Admin' : 'Anggota Keluarga'}
+              {isSuperAdmin
+                ? 'Superadmin'
+                : isAdmin
+                  ? 'Pengurus'
+                  : currentRole === 'pengawas'
+                    ? 'Pengawas (Audit)'
+                    : 'Anggota Keluarga'}
             </p>
           </div>
           <button
@@ -428,6 +622,7 @@ function AQurApp() {
                   members={members}
                   deposits={deposits}
                   expenses={expenses}
+                  livestock={livestock}
                   shahibul={shahibul}
                   memberUsages={memberUsages}
                   isAdmin={isAdmin}
@@ -496,6 +691,8 @@ function AQurApp() {
                       },
                     })
                   }
+                  onOpenShahibulReceipt={(s) => setActiveReceipt({ kind: 'pembayaran_shahibul', shahibul: s })}
+                  onOpenUsageReceipt={(u) => setActiveReceipt({ kind: 'pembayaran_usage', usage: u })}
                 />
               )}
 
@@ -521,6 +718,7 @@ function AQurApp() {
                       },
                     })
                   }
+                  onOpenReceipt={(dep) => setActiveReceipt({ kind: 'setoran', deposit: dep })}
                 />
               )}
 
@@ -569,6 +767,7 @@ function AQurApp() {
                       },
                     })
                   }
+                  onOpenReceipt={(s) => setActiveReceipt({ kind: 'pembayaran_shahibul', shahibul: s })}
                   onSeed2026={() => void handleSeed2026Data()}
                   seeding2026={seeding2026}
                 />
@@ -595,6 +794,7 @@ function AQurApp() {
                   settings={settings}
                   settingsExist={settingsExist}
                   isAdmin={isAdmin}
+                  isSuperAdmin={isSuperAdmin}
                   userUid={user.uid}
                   onSaved={loadAll}
                   onToast={showToast}
@@ -752,6 +952,23 @@ function AQurApp() {
         </div>
       ) : null}
     </div>
+
+    <ReceiptModal
+      receipt={activeReceipt}
+      onClose={() => setActiveReceipt(null)}
+      settings={settings}
+      settingsExist={settingsExist}
+      isAdmin={isAdmin}
+      userUid={user.uid}
+      member={receiptMember}
+      memberPhone={receiptPhone}
+      balance={receiptBalance}
+      onManagerNameSaved={async (newName) => {
+        await loadAll();
+        showToast(`Nama pengelola/pengurus diperbarui menjadi "${newName}".`);
+      }}
+    />
+    </>
   );
 }
 

@@ -2,17 +2,28 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import type { AppSettings, ReportFrequency } from '../types';
 import { saveSettings } from '../lib/dataService';
+import { UserManagementPanel } from '../components/UserManagementPanel';
 
 interface Props {
   settings: AppSettings;
   settingsExist: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   userUid: string;
   onSaved: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
-export function SettingsView({ settings, settingsExist, isAdmin, userUid, onSaved, onToast }: Props) {
+export function SettingsView({
+  settings,
+  settingsExist,
+  isAdmin,
+  isSuperAdmin,
+  userUid,
+  onSaved,
+  onToast,
+}: Props) {
+  const [section, setSection] = useState<'umum' | 'pengguna'>('umum');
   const [form, setForm] = useState<Omit<AppSettings, 'updatedByUid' | 'updatedAt'>>({
     organizationName: settings.organizationName,
     location: settings.location,
@@ -78,21 +89,56 @@ export function SettingsView({ settings, settingsExist, isAdmin, userUid, onSave
   const disabled = !isAdmin || saving;
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold text-[#17211C] tracking-tight">Pengaturan AQur</h1>
-        <p className="text-sm text-[#526259] mt-1">
-          Konfigurasi identitas mushalla, jadwal jatuh tempo setoran, rekening pembayaran digital, dan pengiriman
-          laporan keuangan berkala.
-        </p>
-        {!isAdmin ? (
-          <p className="mt-3 text-xs text-[#9A6314] bg-[#FAF2E1] border border-[#EAD4A3] rounded-lg px-3.5 py-2">
-            Anda masuk sebagai anggota keluarga (mode baca). Hanya pengurus/admin yang dapat mengubah pengaturan ini.
+    <div className={`space-y-6 ${section === 'pengguna' ? 'max-w-5xl' : 'max-w-3xl'}`}>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-[#17211C] tracking-tight">Pengaturan AQur</h1>
+          <p className="text-sm text-[#526259] mt-1">
+            Konfigurasi identitas mushalla, pembayaran digital, laporan berkala, dan manajemen pengguna.
           </p>
-        ) : null}
+        </div>
+
+        <div className="inline-flex items-center gap-1 p-1 bg-[#EDF1EE] rounded-lg">
+          <button
+            type="button"
+            onClick={() => setSection('umum')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              section === 'umum'
+                ? 'bg-white text-[#17211C] shadow-xs'
+                : 'text-[#526259] hover:text-[#17211C]'
+            }`}
+          >
+            Umum & Pembayaran
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('pengguna')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              section === 'pengguna'
+                ? 'bg-white text-[#17211C] shadow-xs'
+                : 'text-[#526259] hover:text-[#17211C]'
+            }`}
+          >
+            Manajemen Pengguna
+          </button>
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      {section === 'pengguna' ? (
+        <UserManagementPanel
+          currentUid={userUid}
+          isSuperAdmin={isSuperAdmin}
+          onToast={onToast}
+        />
+      ) : (
+        <>
+          {!isAdmin ? (
+            <p className="text-xs text-[#9A6314] bg-[#FAF2E1] border border-[#EAD4A3] rounded-lg px-3.5 py-2">
+              Anda masuk dalam mode baca. Hanya Superadmin atau Pengurus yang dapat mengubah pengaturan ini.
+            </p>
+          ) : null}
+
+          <form onSubmit={handleSubmit} className="space-y-6">
         <div className="bg-white border border-[#DFE4E0] rounded-xl p-6 space-y-4">
           <h2 className="text-base font-semibold text-[#17211C]">Identitas & Periode Qurban</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -226,7 +272,9 @@ export function SettingsView({ settings, settingsExist, isAdmin, userUid, onSave
           <h2 className="text-base font-semibold text-[#17211C]">Kanal Pembayaran Digital & QRIS</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#17211C] mb-1.5">Nama Pemilik Rekening / Bendahara</label>
+              <label className="block text-xs font-medium text-[#17211C] mb-1.5">
+                Nama Pengelola / Pengurus (Bendahara & Penandatangan Kwitansi)
+              </label>
               <input
                 type="text"
                 disabled={disabled}
@@ -234,6 +282,9 @@ export function SettingsView({ settings, settingsExist, isAdmin, userUid, onSave
                 onChange={(e) => setForm({ ...form, treasurerName: e.target.value })}
                 className="w-full px-3.5 py-2.5 text-sm border border-[#DFE4E0] rounded-lg disabled:bg-[#F6F7F5]"
               />
+              <p className="mt-1.5 text-[11px] text-[#526259]">
+                Ketua Pengurus Mushalla Al-Muttaqin RT 04 Beak Daya: <strong className="text-[#17211C]">H. Bukran</strong>. Klik Simpan Pengaturan bila ingin memperbarui data tersimpan.
+              </p>
             </div>
             <div>
               <label className="block text-xs font-medium text-[#17211C] mb-1.5">Bank Utama</label>
@@ -321,6 +372,8 @@ export function SettingsView({ settings, settingsExist, isAdmin, userUid, onSave
           </div>
         ) : null}
       </form>
+        </>
+      )}
     </div>
   );
 }

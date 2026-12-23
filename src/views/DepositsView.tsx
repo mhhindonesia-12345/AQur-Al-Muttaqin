@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Search, CheckCircle2, XCircle, Trash2 } from 'lucide-react';
+import { Plus, Search, CheckCircle2, XCircle, Trash2, Printer } from 'lucide-react';
 import type { AppSettings, DepositRecord, DepositStatus, PaymentMethod } from '../types';
 import {
   DEPOSIT_STATUS_LABELS,
@@ -17,6 +17,7 @@ interface Props {
   onOpenDeposit: (method?: PaymentMethod) => void;
   onVerify: (deposit: DepositRecord, status: DepositStatus) => void;
   onDelete: (deposit: DepositRecord) => void;
+  onOpenReceipt: (deposit: DepositRecord) => void;
 }
 
 export function DepositsView({
@@ -26,6 +27,7 @@ export function DepositsView({
   onOpenDeposit,
   onVerify,
   onDelete,
+  onOpenReceipt,
 }: Props) {
   const [subTab, setSubTab] = useState<'riwayat' | 'pembayaran'>('riwayat');
   const [search, setSearch] = useState('');
@@ -144,7 +146,7 @@ export function DepositsView({
                       <th className="text-left font-medium px-4 py-3">Periode</th>
                       <th className="text-left font-medium px-4 py-3">Status</th>
                       <th className="text-right font-medium px-4 py-3">Nominal</th>
-                      {isAdmin ? <th className="text-right font-medium px-6 py-3">Aksi</th> : null}
+                      <th className="text-right font-medium px-6 py-3">Kwitansi & Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#DFE4E0]">
@@ -180,29 +182,37 @@ export function DepositsView({
                         <td className="px-4 py-3.5 text-right font-mono font-semibold text-[#17211C] tabular-nums whitespace-nowrap">
                           {formatRupiah(d.amount)}
                         </td>
-                        {isAdmin ? (
-                          <td className="px-6 py-3.5">
-                            <div className="flex items-center justify-end gap-1">
-                              {d.status !== 'terverifikasi' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => onVerify(d, 'terverifikasi')}
-                                  title="Verifikasi Setoran"
-                                  className="p-1.5 text-[#0F5132] hover:bg-[#E8F2EC] rounded-lg transition-colors cursor-pointer"
-                                >
-                                  <CheckCircle2 className="w-4 h-4" />
-                                </button>
-                              ) : null}
-                              {d.status === 'menunggu' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => onVerify(d, 'ditolak')}
-                                  title="Tolak Setoran"
-                                  className="p-1.5 text-[#9A6314] hover:bg-[#FAF2E1] rounded-lg transition-colors cursor-pointer"
-                                >
-                                  <XCircle className="w-4 h-4" />
-                                </button>
-                              ) : null}
+                        <td className="px-6 py-3.5">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onOpenReceipt(d)}
+                              title="Cetak Kwitansi Penyetoran"
+                              className="p-1.5 text-[#0F5132] hover:bg-[#E8F2EC] rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                            {isAdmin && d.status !== 'terverifikasi' ? (
+                              <button
+                                type="button"
+                                onClick={() => onVerify(d, 'terverifikasi')}
+                                title="Verifikasi Setoran"
+                                className="p-1.5 text-[#0F5132] hover:bg-[#E8F2EC] rounded-lg transition-colors cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                            ) : null}
+                            {isAdmin && d.status === 'menunggu' ? (
+                              <button
+                                type="button"
+                                onClick={() => onVerify(d, 'ditolak')}
+                                title="Tolak Setoran"
+                                className="p-1.5 text-[#9A6314] hover:bg-[#FAF2E1] rounded-lg transition-colors cursor-pointer"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            ) : null}
+                            {isAdmin ? (
                               <button
                                 type="button"
                                 onClick={() => onDelete(d)}
@@ -211,9 +221,9 @@ export function DepositsView({
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
-                            </div>
-                          </td>
-                        ) : null}
+                            ) : null}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

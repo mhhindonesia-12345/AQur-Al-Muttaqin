@@ -16,12 +16,13 @@ import type {
   AppTab,
   DepositRecord,
   ExpenseRecord,
+  LivestockRecord,
   MemberRecord,
   MemberUsageRecord,
   ShahibulRecord,
 } from '../types';
 import { IdulAdhaHeader } from '../components/IdulAdhaHeader';
-import { computeAllMemberBalances } from '../lib/balances';
+import { computeAllMemberBalances, isDeductingStatus } from '../lib/balances';
 import {
   daysUntilDate,
   formatCompactRupiah,
@@ -34,6 +35,7 @@ import {
   getSeasonPeriods,
   isPeriodOverdue,
   PAYMENT_METHOD_LABELS,
+  SHAHIBUL_STATUS_LABELS,
 } from '../lib/format';
 
 interface Props {
@@ -41,6 +43,7 @@ interface Props {
   members: MemberRecord[];
   deposits: DepositRecord[];
   expenses: ExpenseRecord[];
+  livestock: LivestockRecord[];
   shahibul: ShahibulRecord[];
   memberUsages: MemberUsageRecord[];
   isAdmin: boolean;
@@ -57,6 +60,7 @@ export function DashboardView({
   members,
   deposits,
   expenses,
+  livestock,
   shahibul,
   memberUsages,
   isAdmin,
@@ -102,9 +106,46 @@ export function DashboardView({
     [expenses, selectedYear],
   );
 
+  const seasonLivestock = useMemo(
+    () => livestock.filter((h) => h.year === selectedYear),
+    [livestock, selectedYear],
+  );
+
   const seasonShahibul = useMemo(
-    () => shahibul.filter((s) => s.year === selectedYear),
+    () =>
+      shahibul
+        .filter((s) => s.year === selectedYear)
+        .sort(
+          (a, b) =>
+            a.animalName.localeCompare(b.animalName, 'id') || a.slotNumber - b.slotNumber,
+        ),
     [shahibul, selectedYear],
+  );
+
+  const totalAllocatedQurban = useMemo(
+    () =>
+      seasonShahibul
+        .filter((s) => isDeductingStatus(s.status))
+        .reduce((acc, s) => acc + s.sharePrice, 0),
+    [seasonShahibul],
+  );
+
+  const assignedShahibulCount = useMemo(
+    () => seasonShahibul.filter((s) => isDeductingStatus(s.status)).length,
+    [seasonShahibul],
+  );
+
+  const realizationRows = useMemo(
+    () =>
+      seasonLivestock.map((animal) => {
+        const slots = seasonShahibul.filter((s) => s.animalId === animal.id);
+        const activeSlots = slots.filter((s) => isDeductingStatus(s.status));
+        const allocated = activeSlots.reduce((acc, s) => acc + s.sharePrice, 0);
+        const pct = animal.price > 0 ? Math.min(100, Math.round((allocated / animal.price) * 100)) : 0;
+        const perShare = Math.round(animal.price / Math.max(1, animal.slotCapacity));
+        return { animal, slotCount: slots.length, activeCount: activeSlots.length, allocated, pct, perShare };
+      }),
+    [seasonLivestock, seasonShahibul],
   );
 
   const pendingDeposits = useMemo(
@@ -194,7 +235,7 @@ export function DashboardView({
             <div>
               <h2 className="text-sm font-bold text-[#17211C]">Data Awal Mushalla Al-Muttaqin Belum Dimuat</h2>
               <p className="text-xs text-[#526259] mt-1 leading-relaxed max-w-xl">
-                Muat contoh data anggota keluarga Beak Daya Wanasaba, katalog hewan qurban, penetapan shahibul
+                Muat contoh data anggota keluarga RT 04 Beak Daya Wanasaba, katalog hewan qurban, penetapan shahibul
                 prioritas, termasuk arsip pelaksanaan <strong>Tahun 2026 (1447 H)</strong> dan siklus berjalan{' '}
                 <strong>Tahun 2027 (1448 H)</strong>.
               </p>
@@ -252,12 +293,12 @@ export function DashboardView({
       {/* 4-Column KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-[#DFE4E0] rounded-xl p-5">
-          <p className="text-xs text-[#526259]">Saldo Kas {selectedYear}</p>
-          <p className="mt-1.5 text-lg sm:text-xl font-mono font-semibold text-[#17211C] tabular-nums">
-            {formatRupiah(netBalance)}
+          <p className="text-xs text-[#526259]">Dana Terkumpul {selectedYear}</p>
+          <p className="mt-1.5 text-lg sm:text-xl font-mono font-semibold text-[#0F5132] tabular-nums">
+            {formatRupiah(totalCollected)}
           </p>
           <p className="mt-1 text-xs text-[#526259] tabular-nums">
-            Pengeluaran {formatCompactRupiah(totalExpenses)}
+            Saldo kas {formatCompactRupiah(netBalance)} · Keluar {formatCompactRupiah(totalExpenses)}
           </p>
         </div>
 
@@ -281,7 +322,7 @@ export function DashboardView({
             onClick={() => onNavigate('shahibul')}
             className="mt-1 text-xs font-medium text-[#0F5132] hover:underline cursor-pointer"
           >
-            Lihat pembagian hewan
+            Kelola Panitia Qurban
           </button>
         </div>
 
@@ -333,6 +374,191 @@ export function DashboardView({
           </button>
         </div>
       ) : null}
+
+      {/* Realisasi Tabungan & Daftar Shahibul Qurban Tahun Berjalan */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Realisasi Tabungan */}
+        <section className="lg:col-span-5 bg-white border border-[#DFE4E0] rounded-xl p-6 flex flex-col justify-between gap-5">
+          <div>
+            <div className="flex items-baseline justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#17211C]">
+                  Realisasi Tabungan {selectedYear} ({getHijriLabel(selectedYear)})
+                </h2>
+                <p className="text-xs text-[#526259] mt-0.5">
+                  Perbandingan target dana, setoran masuk, dan alokasi hewan
+                </p>
+              </div>
+              <span className="font-mono text-sm font-bold text-[#0F5132] tabular-nums shrink-0">
+                {progressPct}%
+              </span>
+            </div>
+
+            <div className="mt-4 h-2.5 w-full bg-[#EDF1EE] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#0F5132] rounded-full transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+              <div className="bg-[#F6F7F5] rounded-lg p-3">
+                <p className="text-[#526259]">Realisasi Setoran</p>
+                <p className="mt-1 font-mono font-semibold text-[#0F5132] tabular-nums">
+                  {formatRupiah(totalCollected)}
+                </p>
+              </div>
+              <div className="bg-[#F6F7F5] rounded-lg p-3">
+                <p className="text-[#526259]">Target Dana</p>
+                <p className="mt-1 font-mono font-semibold text-[#17211C] tabular-nums">
+                  {formatRupiah(seasonTarget)}
+                </p>
+              </div>
+              <div className="bg-[#F6F7F5] rounded-lg p-3">
+                <p className="text-[#526259]">Teralokasi Pengurban</p>
+                <p className="mt-1 font-mono font-semibold text-[#17211C] tabular-nums">
+                  {formatRupiah(totalAllocatedQurban)}
+                </p>
+              </div>
+              <div className="bg-[#F6F7F5] rounded-lg p-3">
+                <p className="text-[#526259]">Sisa Menuju Target</p>
+                <p className="mt-1 font-mono font-semibold text-[#9A6314] tabular-nums">
+                  {formatRupiah(Math.max(0, seasonTarget - totalCollected))}
+                </p>
+              </div>
+            </div>
+
+            {realizationRows.length > 0 ? (
+              <div className="mt-5 pt-4 border-t border-[#DFE4E0] space-y-3">
+                <p className="text-xs font-semibold text-[#17211C]">Realisasi per Kelompok Hewan</p>
+                {realizationRows.map((row) => (
+                  <div key={row.animal.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-[#17211C] truncate">
+                        {row.animal.name}
+                      </span>
+                      <span className="font-mono text-[#526259] tabular-nums whitespace-nowrap shrink-0">
+                        {row.activeCount}/{row.animal.slotCapacity} ditetapkan · {row.pct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-[#EDF1EE] rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#C99B3B] rounded-full transition-all duration-300"
+                        style={{ width: `${row.pct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-[#526259] font-mono tabular-nums">
+                      <span>{formatRupiah(row.allocated)} terpotong</span>
+                      <span>target {formatRupiah(row.animal.price)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        {/* Daftar Shahibul Qurban Tahun Berjalan */}
+        <section className="lg:col-span-7 bg-white border border-[#DFE4E0] rounded-xl overflow-hidden flex flex-col">
+          <div className="px-6 py-4 border-b border-[#DFE4E0] flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-[#17211C]">
+                Shahibul Qurban {selectedYear} ({getHijriLabel(selectedYear)})
+                {!isArchive2026 ? (
+                  <span className="ml-2 text-xs font-medium text-[#0F5132]">· Periode Mendatang</span>
+                ) : (
+                  <span className="ml-2 text-xs font-medium text-[#526259]">· Arsip</span>
+                )}
+              </h2>
+              <p className="text-xs text-[#526259] mt-0.5">
+                {assignedShahibulCount} pengurban ditetapkan dari total {seasonShahibul.length} tercatat
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('shahibul')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F5132] hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Panitia Qurban
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {seasonShahibul.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[#526259] flex-1 flex items-center justify-center">
+              Belum ada shahibul qurban yang ditetapkan pada tahun {selectedYear} ({getHijriLabel(selectedYear)}).
+            </div>
+          ) : (
+            <div className="overflow-x-auto flex-1">
+              <table className="w-full text-sm">
+                <thead className="bg-[#F6F7F5] text-xs text-[#526259]">
+                  <tr>
+                    <th className="text-left font-medium px-6 py-3">Nama Pengurban</th>
+                    <th className="text-left font-medium px-4 py-3">Hewan / Kelompok</th>
+                    <th className="text-right font-medium px-4 py-3">Iuran</th>
+                    <th className="text-left font-medium px-6 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DFE4E0]">
+                  {seasonShahibul.map((s) => {
+                    const isDeducted = isDeductingStatus(s.status);
+                    const bal = memberBalances.get(s.memberId);
+                    const sisa = bal?.availableBalance;
+                    return (
+                      <tr key={s.id} className="hover:bg-[#F6F7F5]/60 transition-colors">
+                        <td className="px-6 py-3">
+                          <p className="font-semibold text-[#17211C]">
+                            <span className="font-mono text-xs text-[#526259] mr-1.5 tabular-nums">
+                              {s.slotNumber}.
+                            </span>
+                            {s.memberName}
+                          </p>
+                          {sisa !== undefined ? (
+                            <p
+                              className={`text-[11px] font-mono mt-0.5 tabular-nums ${
+                                sisa < 0 ? 'text-[#B42318]' : 'text-[#526259]'
+                              }`}
+                            >
+                              {sisa < 0
+                                ? `Kurang ${formatRupiah(Math.abs(sisa))}`
+                                : `Sisa saldo ${formatRupiah(sisa)}`}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#526259]">
+                          <p className="font-medium text-[#17211C]">{s.animalName}</p>
+                          <p className="capitalize mt-0.5">
+                            {s.animalType} · Bagian #{s.slotNumber}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                          <span className={isDeducted ? 'text-[#0F5132]' : 'text-[#526259]'}>
+                            {formatRupiah(s.sharePrice)}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3 text-xs whitespace-nowrap">
+                          <span
+                            className={`font-semibold ${
+                              s.status === 'ditetapkan' || s.status === 'lunas'
+                                ? 'text-[#0F5132]'
+                                : 'text-[#9A6314]'
+                            }`}
+                          >
+                            {SHAHIBUL_STATUS_LABELS[s.status]}
+                          </span>
+                          <span className="block text-[11px] text-[#526259] mt-0.5">
+                            {isDeducted ? 'Saldo terpotong' : 'Daftar rencana'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

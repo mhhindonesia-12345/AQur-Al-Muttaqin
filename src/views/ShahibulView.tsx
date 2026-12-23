@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, UserPlus, Pencil, Scale, History, Check, X, Loader2, Coins } from 'lucide-react';
+import { Plus, Trash2, UserPlus, Pencil, Scale, History, Check, X, Loader2, Coins, Printer } from 'lucide-react';
 import type {
   AppSettings,
   DepositRecord,
@@ -31,6 +31,7 @@ interface Props {
   onUpdateGroupIuran: (animal: LivestockRecord, iuranPerPerson: number) => Promise<void>;
   onRenameShahibul: (record: ShahibulRecord, newName: string) => Promise<void>;
   onDeleteAssignment: (record: ShahibulRecord) => void;
+  onOpenReceipt: (record: ShahibulRecord) => void;
   onSeed2026: () => void;
   seeding2026: boolean;
 }
@@ -55,6 +56,7 @@ export function ShahibulView({
   onUpdateGroupIuran,
   onRenameShahibul,
   onDeleteAssignment,
+  onOpenReceipt,
   onSeed2026,
   seeding2026,
 }: Props) {
@@ -453,7 +455,7 @@ export function ShahibulView({
                   <th className="text-right font-medium px-4 py-3">Iuran Ditetapkan</th>
                   <th className="text-right font-medium px-4 py-3">Sisa Saldo Anggota</th>
                   <th className="text-left font-medium px-4 py-3">Status</th>
-                  {isAdmin ? <th className="text-right font-medium px-6 py-3">Aksi</th> : null}
+                  <th className="text-right font-medium px-6 py-3">Kwitansi & Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DFE4E0]">
@@ -627,19 +629,27 @@ export function ShahibulView({
                           </span>
                         )}
                       </td>
-                      {isAdmin ? (
-                        <td className="px-6 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            {!isEditingThis ? (
-                              <button
-                                type="button"
-                                onClick={() => startRename(s)}
-                                title="Ganti Nama"
-                                className="p-2 text-[#526259] hover:bg-[#EDF1EE] rounded-lg cursor-pointer"
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                            ) : null}
+                      <td className="px-6 py-3.5 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenReceipt(s)}
+                            title="Cetak Kwitansi Pembayaran Qurban"
+                            className="p-2 text-[#0F5132] hover:bg-[#E8F2EC] rounded-lg cursor-pointer"
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                          {isAdmin && !isEditingThis ? (
+                            <button
+                              type="button"
+                              onClick={() => startRename(s)}
+                              title="Ganti Nama"
+                              className="p-2 text-[#526259] hover:bg-[#EDF1EE] rounded-lg cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          ) : null}
+                          {isAdmin ? (
                             <button
                               type="button"
                               onClick={() => onDeleteAssignment(s)}
@@ -648,9 +658,9 @@ export function ShahibulView({
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
-                          </div>
-                        </td>
-                      ) : null}
+                          ) : null}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}

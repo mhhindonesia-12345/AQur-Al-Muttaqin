@@ -11,6 +11,7 @@ import {
   CalendarClock,
   Loader2,
 } from 'lucide-react';
+import { CHAIRMAN_NAME } from '../types';
 import type {
   AppSettings,
   DepositRecord,
@@ -333,10 +334,10 @@ export function ReportsView({
         <div className="space-y-6 print-container">
           {/* Print Header */}
           <div className="hidden print:block text-center pb-4 border-b border-black">
-            <p className="font-arabic text-xl mb-1">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
+            <p className="text-xs font-bold tracking-[0.18em] mb-1 uppercase">TABUNGAN QURBAN</p>
             <h2 className="text-xl font-bold">LAPORAN KEUANGAN TABUNGAN QURBAN AQUR</h2>
             <p className="text-sm">{settings.organizationName} — {settings.location}</p>
-            <p className="text-xs mt-1">Cakupan: {yearLabel}</p>
+            <p className="text-xs mt-1">Ketua Pengurus: {CHAIRMAN_NAME} · Cakupan: {yearLabel}</p>
           </div>
 
           {/* Financial Summary */}
@@ -530,6 +531,26 @@ export function ReportsView({
                 </table>
               </div>
             )}
+          </div>
+
+          {/* Print Signature Footer */}
+          <div className="hidden print:grid grid-cols-2 gap-12 pt-10 text-center text-sm">
+            <div>
+              <p>Mengetahui,</p>
+              <p>Ketua Pengurus {settings.organizationName}</p>
+              <div className="h-16" />
+              <p className="font-bold border-t border-black pt-2 mx-8">{CHAIRMAN_NAME}</p>
+            </div>
+            <div>
+              <p>RT 04 Beak Daya,</p>
+              <p>
+                {settings.treasurerName.toLowerCase().includes('bukran')
+                  ? 'Ketua Pengurus / Pengelola AQur'
+                  : 'Pengelola / Pengurus AQur'}
+              </p>
+              <div className="h-16" />
+              <p className="font-bold border-t border-black pt-2 mx-8">{settings.treasurerName}</p>
+            </div>
           </div>
         </div>
       ) : (

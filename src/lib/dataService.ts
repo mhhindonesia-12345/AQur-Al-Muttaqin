@@ -16,6 +16,7 @@ import {
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { makeSafeId, getTodayISO, getCurrentPeriod } from './format';
 import type {
+  AdminUserRecord,
   AppSettings,
   DepositRecord,
   DepositStatus,
@@ -29,13 +30,16 @@ import type {
   MemberUsageCategory,
   MemberUsageRecord,
   PaymentMethod,
+  PublicShahibulItem,
+  PublicSummaryRecord,
   ReportChannel,
   ReportLogRecord,
   ReportType,
   ShahibulRecord,
   ShahibulStatus,
+  UserRole,
 } from '../types';
-import { DEFAULT_SETTINGS } from '../types';
+import { CHAIRMAN_NAME, DEFAULT_SETTINGS, INITIAL_ADMIN_ROSTER } from '../types';
 
 function clampStr(val: string, maxLen: number): string {
   return String(val ?? '').trim().slice(0, maxLen);
@@ -1152,4 +1156,253 @@ export async function removeMemberUsage(id: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `memberUsages/${id}`);
   }
+}
+
+// ---------- Public Landing Summary (Non-PII) ----------
+function sanitizeEntryPart(val: string, maxLen: number): string {
+  return String(val ?? '')
+    .replace(/[|\r\n]+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function serializePublicShahibulEntries(items: PublicShahibulItem[]): string {
+  const lines: string[] = [];
+  let totalLen = 0;
+  for (const item of items) {
+    const status: ShahibulStatus =
+      item.status === 'lunas' || item.status === 'ditetapkan' ? item.status : 'direncanakan';
+    const line = `${sanitizeEntryPart(item.name, 60)}|${sanitizeEntryPart(item.animalName, 60)}|${status}`;
+    const nextLen = totalLen + (lines.length > 0 ? 1 : 0) + line.length;
+    if (nextLen > 2950) break;
+    lines.push(line);
+    totalLen = nextLen;
+  }
+  return lines.join('\n');
+}
+
+export function parsePublicShahibulEntries(raw: string): PublicShahibulItem[] {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [name = '', animalName = '', statusRaw = 'direncanakan'] = line.split('|');
+      const status: ShahibulStatus =
+        statusRaw === 'lunas' || statusRaw === 'ditetapkan' ? statusRaw : 'direncanakan';
+      return { name: name.trim(), animalName: animalName.trim(), status };
+    })
+    .filter((item) => item.name.length > 0);
+}
+
+export async function fetchPublicSummary(): Promise<PublicSummaryRecord | null> {
+  try {
+    const snap = await getDoc(doc(db, 'publicSummary', 'current'));
+    if (!snap.exists()) return null;
+    return snap.data() as PublicSummaryRecord;
+  } catch {
+    return null;
+  }
+}
+
+export interface PublicTransparencyData {
+  summary: PublicSummaryRecord | null;
+  livestock: LivestockRecord[];
+  shahibul: ShahibulRecord[];
+  verifiedDeposits: DepositRecord[];
+}
+
+export async function fetchPublicTransparencyData(): Promise<PublicTransparencyData> {
+  const [summaryRes, livestockRes, shahibulRes, depositsRes] = await Promise.allSettled([
+    getDoc(doc(db, 'publicSummary', 'current')),
+    getDocs(query(collection(db, 'livestock'), where('isAvailable', '==', true), limit(50))),
+    getDocs(query(collection(db, 'shahibul'), where('isPublished', '==', true), limit(150))),
+    getDocs(query(collection(db, 'deposits'), where('status', '==', 'terverifikasi'), limit(300))),
+  ]);
+
+  const summary =
+    summaryRes.status === 'fulfilled' && summaryRes.value.exists()
+      ? (summaryRes.value.data() as PublicSummaryRecord)
+      : null;
+
+  const livestock =
+    livestockRes.status === 'fulfilled'
+      ? livestockRes.value.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<LivestockRecord, 'id'>) }))
+          .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+      : [];
+
+  const shahibul =
+    shahibulRes.status === 'fulfilled'
+      ? shahibulRes.value.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<ShahibulRecord, 'id'>) }))
+          .sort(
+            (a, b) =>
+              a.animalName.localeCompare(b.animalName, 'id') || a.slotNumber - b.slotNumber,
+          )
+      : [];
+
+  const verifiedDeposits =
+    depositsRes.status === 'fulfilled'
+      ? depositsRes.value.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DepositRecord, 'id'>) }))
+      : [];
+
+  return { summary, livestock, shahibul, verifiedDeposits };
+}
+
+export interface SyncPublicSummaryInput {
+  settings: AppSettings;
+  totalCollected: number;
+  netBalance: number;
+  upcomingShahibul: ShahibulRecord[];
+}
+
+export async function syncPublicSummary(
+  input: SyncPublicSummaryInput,
+  uid: string,
+): Promise<void> {
+  const ref = doc(db, 'publicSummary', 'current');
+  const published = input.upcomingShahibul
+    .filter((s) => s.isPublished)
+    .sort((a, b) => a.animalName.localeCompare(b.animalName, 'id') || a.slotNumber - b.slotNumber);
+
+  const entries = serializePublicShahibulEntries(
+    published.map((s) => ({
+      name: s.memberName,
+      animalName: s.animalName,
+      status: s.status,
+    })),
+  );
+
+  const payload = {
+    organizationName: clampStr(input.settings.organizationName || DEFAULT_SETTINGS.organizationName, 120),
+    location: clampStr(input.settings.location || DEFAULT_SETTINGS.location, 160),
+    chairmanName: clampStr(CHAIRMAN_NAME, 100),
+    activeYear: Math.min(2050, Math.max(2024, Math.round(Number(input.settings.activeYear) || 2027))),
+    hijriYear: clampStr(input.settings.hijriYear || DEFAULT_SETTINGS.hijriYear, 20),
+    totalCollected: Math.min(5_000_000_000, Math.max(0, Math.round(Number(input.totalCollected) || 0))),
+    targetTotalFund: Math.min(5_000_000_000, Math.max(0, Math.round(Number(input.settings.targetTotalFund) || 0))),
+    netBalance: Math.min(5_000_000_000, Math.max(-1_000_000_000, Math.round(Number(input.netBalance) || 0))),
+    shahibulCount: Math.min(200, Math.max(0, published.length)),
+    shahibulEntries: entries,
+    updatedByUid: uid,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, payload);
+    }
+  } catch (error) {
+    console.warn('Gagal menyinkronkan ringkasan publik:', error);
+  }
+}
+
+// ---------- Admin / Pengurus / Pengawas User Management ----------
+export async function fetchCurrentAdminRole(uid: string): Promise<AdminUserRecord | null> {
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...(snap.data() as Omit<AdminUserRecord, 'id'>) };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'admins'), limit(100)));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<AdminUserRecord, 'id'>) }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'id'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'admins');
+  }
+}
+
+export interface SaveAdminUserInput {
+  uid: string;
+  displayName: string;
+  username: string;
+  email: string;
+  role: UserRole;
+  isActive: boolean;
+  isExisting: boolean;
+}
+
+export async function saveAdminUser(input: SaveAdminUserInput): Promise<void> {
+  const safeUid = input.uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  if (!safeUid) throw new Error('UID pengguna tidak valid.');
+  const safeUsername = input.username
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '')
+    .slice(0, 32);
+
+  try {
+    if (input.isExisting) {
+      await updateDoc(doc(db, 'admins', safeUid), {
+        displayName: clampStr(input.displayName, 100),
+        username: safeUsername,
+        email: clampStr(input.email.toLowerCase(), 120),
+        role: input.role,
+        isActive: Boolean(input.isActive),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'admins', safeUid), {
+        uid: safeUid,
+        displayName: clampStr(input.displayName, 100),
+        username: safeUsername,
+        email: clampStr(input.email.toLowerCase(), 120),
+        role: input.role,
+        isActive: Boolean(input.isActive),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      input.isExisting ? OperationType.UPDATE : OperationType.CREATE,
+      `admins/${safeUid}`,
+    );
+  }
+}
+
+export async function removeAdminUser(uid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'admins', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `admins/${uid}`);
+  }
+}
+
+export async function seedDefaultAdminRoster(): Promise<number> {
+  let created = 0;
+  for (const item of INITIAL_ADMIN_ROSTER) {
+    const ref = doc(db, 'admins', item.uid);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          uid: item.uid,
+          displayName: clampStr(item.displayName, 100),
+          username: item.username,
+          email: clampStr(item.email.toLowerCase(), 120),
+          role: item.role,
+          isActive: item.isActive,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        created += 1;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `admins/${item.uid}`);
+    }
+  }
+  return created;
 }

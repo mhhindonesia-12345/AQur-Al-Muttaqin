@@ -158,12 +158,39 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
   .no-print {
     display: none !important;
   }
   body {
     background: #FFFFFF !important;
     color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.print-receipt-mode .app-shell-root {
+    display: none !important;
+  }
+  body.print-receipt-mode .receipt-print-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  body.print-receipt-mode .receipt-print-sheet {
+    width: 100% !important;
+    max-width: 186mm !important;
+    margin: 0 auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 1px solid #C7D1CA !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
   }
   .print-container {
     padding: 0 !important;
